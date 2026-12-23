@@ -9,17 +9,14 @@ data class AppSettings(
     val wallpaperId: String? = null,
     val motion: MotionIntensity = MotionIntensity.STANDARD,
     val firstRunComplete: Boolean = false,
-    val masterVolume: Float = 1f,
+    /** Volume of the focus sound. */
+    val masterVolume: Float = 0.6f,
     /**
      * Identifier of the [com.kapdroid.pomtom.domain.entity.AudioTrack] that should auto-play
      * during FOCUS phases. `null` means the user has not chosen one (silent focus).
      */
     val focusAudioTrackId: String? = null,
-    /**
-     * Ambient creature shown during FOCUS phases on the session and strict screens.
-     * Defaults to a calm meditating fox; users can switch creatures or disable
-     * entirely from Settings → Focus companion.
-     */
+    /** Shown while focusing. */
     val companion: CompanionType = CompanionType.Default,
 ) {
     val focus: Duration get() = sessionConfig.focus
@@ -27,6 +24,9 @@ data class AppSettings(
     val longBreak: Duration get() = sessionConfig.longBreak
 
     companion object {
+        /** Preselected in onboarding, so the first session is not silent. */
+        const val DEFAULT_SOUND_ID = "bundled_storm"
+
         val Defaults = AppSettings(
             sessionConfig = SessionConfig(
                 focus = 25.minutes,

@@ -2,7 +2,6 @@ package com.kapdroid.pomtom.timer.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.kapdroid.pomtom.audio.AudioEngine
 import com.kapdroid.pomtom.common.Clock
 import com.kapdroid.pomtom.domain.entity.CompanionType
 import com.kapdroid.pomtom.domain.entity.FocusSession
@@ -10,7 +9,6 @@ import com.kapdroid.pomtom.domain.entity.Goal
 import com.kapdroid.pomtom.domain.entity.SessionConfig
 import com.kapdroid.pomtom.domain.entity.SessionPhase
 import com.kapdroid.pomtom.domain.entity.SessionStatus
-import com.kapdroid.pomtom.domain.repository.AudioLibraryRepository
 import com.kapdroid.pomtom.domain.repository.GoalsRepository
 import com.kapdroid.pomtom.domain.repository.SettingsRepository
 import com.kapdroid.pomtom.domain.usecase.AbortFocusSessionUseCase
@@ -20,19 +18,13 @@ import com.kapdroid.pomtom.domain.usecase.PauseFocusSessionUseCase
 import com.kapdroid.pomtom.domain.usecase.ResumeFocusSessionUseCase
 import com.kapdroid.pomtom.domain.usecase.StartFocusSessionUseCase
 import io.github.aakira.napier.Napier
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-data class CycleDot(
-    val phase: SessionPhase,
-    val index: Int,
-    val isActive: Boolean,
-    val isCompleted: Boolean,
-)
 
 data class SessionUiState(
     val session: FocusSession? = null,
@@ -62,36 +54,26 @@ data class SessionUiState(
         if (it.plannedMs <= 0) 0f else (elapsedMs.toFloat() / it.plannedMs.toFloat()).coerceIn(0f, 1f)
     } ?: 0f
 
-    val cycleDots: List<CycleDot> get() {
-        val current = session ?: return emptyList()
-        val total = sessionConfig.cyclesBeforeLong
-        return (0 until total).map { idx ->
-            val cycleStart = idx * 2
-            CycleDot(
-                phase = sessionConfig.phaseAt(cycleStart),
-                index = idx,
-                isActive = current.phase == SessionPhase.FOCUS && (current.cycleIndex / 2) == idx,
-                isCompleted = (current.cycleIndex / 2) > idx,
-            )
-        }
-    }
+    /** 1-based position of this focus, or of the one before this break, in the run up to a long break. */
+    val round: Int get() = ((session?.cycleIndex ?: 0) / 2) % sessionConfig.cyclesBeforeLong + 1
 
     val isPaused: Boolean get() = session?.status == SessionStatus.PAUSED
     val isRunning: Boolean get() = session?.status == SessionStatus.RUNNING
-    val isFinished: Boolean get() = session?.status == SessionStatus.COMPLETED ||
-        session?.status == SessionStatus.ABORTED ||
-        (session != null && remainingMs == 0L && session.status == SessionStatus.RUNNING)
 }
 
 sealed interface SessionUiEvent {
     data object Pause : SessionUiEvent
     data object Resume : SessionUiEvent
     data object Stop : SessionUiEvent
+    /** The app was left during a strict session. */
+    data object Leave : SessionUiEvent
     data object Skip : SessionUiEvent
 }
 
 sealed interface SessionNavigation {
     data object Back : SessionNavigation
+    /** Back, after a strict session ended because the app was left. */
+    data class Left(val focusedMs: Long) : SessionNavigation
     data class Celebrate(val sessionId: String, val goalId: String?) : SessionNavigation
 }
 
@@ -106,13 +88,14 @@ class SessionViewModel(
     private val goalsRepository: GoalsRepository,
     private val ticker: SessionTickerService,
     private val clock: Clock,
-    private val audioEngine: AudioEngine,
-    private val audioLibrary: AudioLibraryRepository,
+    private val ambientStatus: Flow<AmbientStatus>,
 ) : ViewModel() {
 
     private val nowMs = MutableStateFlow(clock.nowMs())
     private val navigation = MutableStateFlow<SessionNavigation?>(null)
-    private var autoCompleted = false
+    private var completedId: String? = null
+    /** The session Stop or Skip is already ending; a second tap must not act on it too. */
+    private var endingId: String? = null
 
     init {
         viewModelScope.launch {
@@ -129,15 +112,14 @@ class SessionViewModel(
         viewModelScope.launch {
             combine(observeActiveSession(), nowMs) { session, now -> session to now }
                 .collect { (session, now) ->
-                    if (session != null && session.status == SessionStatus.RUNNING && !autoCompleted) {
+                    if (session != null && session.status == SessionStatus.RUNNING && session.id != completedId) {
                         val elapsed = ticker.computeElapsedMs(session, now)
                         if (elapsed >= session.plannedMs) {
                             Napier.d { "PomtomCompletion: triggering finishSession (elapsed=$elapsed planned=${session.plannedMs} phase=${session.phase})" }
-                            autoCompleted = true
+                            completedId = session.id
                             finishSession(session, elapsed.coerceAtMost(session.plannedMs))
                         }
                     }
-                    if (session == null) autoCompleted = false
                 }
         }
     }
@@ -148,7 +130,7 @@ class SessionViewModel(
             settingsRepository.observe(),
             goalsRepository.observeAll(),
             nowMs,
-            observeAmbientStatus(audioEngine, audioLibrary, settingsRepository),
+            ambientStatus,
         ) { session, settings, goals, time, ambient ->
             val goal = session?.goalId?.let { id -> goals.firstOrNull { it.id == id } }
             SessionUiState(
@@ -181,35 +163,45 @@ class SessionViewModel(
             SessionUiEvent.Resume -> if (session.status == SessionStatus.PAUSED) {
                 viewModelScope.launch { resumeSession(session.id) }
             }
-            SessionUiEvent.Stop -> viewModelScope.launch {
-                abortSession(session.id, state.elapsedMs)
-                navigation.value = SessionNavigation.Back
+            SessionUiEvent.Stop, SessionUiEvent.Leave -> if (session.id != endingId) {
+                endingId = session.id
+                viewModelScope.launch {
+                    val stopped = abortSession(session.id, state.elapsedMs)
+                    // If it finished first, its celebration is already on the way.
+                    if (stopped.status == SessionStatus.ABORTED) {
+                        navigation.value = if (event is SessionUiEvent.Leave) SessionNavigation.Left(stopped.actualMs) else SessionNavigation.Back
+                    }
+                }
             }
-            SessionUiEvent.Skip -> viewModelScope.launch {
-                val actual = state.elapsedMs
-                completeSession(session.id, actual)
-                advancePhase(session, state.sessionConfig)
+            SessionUiEvent.Skip -> if (session.id != endingId) {
+                endingId = session.id
+                viewModelScope.launch {
+                    if (session.phase == SessionPhase.FOCUS) {
+                        // A skipped focus was not finished, so it earns no goal progress.
+                        val stopped = abortSession(session.id, state.elapsedMs)
+                        if (stopped.status != SessionStatus.ABORTED) return@launch // it finished first
+                        val next = session.cycleIndex + 1
+                        startSession(phase = state.sessionConfig.phaseAt(next), cycleIndex = next)
+                    } else {
+                        completeSession(session.id, state.elapsedMs)
+                        navigation.value = SessionNavigation.Back
+                    }
+                }
             }
         }
     }
 
     private suspend fun finishSession(session: FocusSession, actualMs: Long) {
         Napier.d { "PomtomCompletion: finishSession invoked for ${session.id} actualMs=$actualMs phase=${session.phase}" }
-        completeSession(session.id, actualMs)
+        val finished = completeSession(session.id, actualMs)
         if (session.phase == SessionPhase.FOCUS) {
+            // Stop or Skip ended it first, and decides where to go.
+            if (finished.status != SessionStatus.COMPLETED) return
             Napier.d { "PomtomCompletion: navigating to Celebrate(${session.id})" }
             navigation.value = SessionNavigation.Celebrate(session.id, session.goalId)
         } else {
-            advancePhase(session, settingsRepository.current().sessionConfig)
-        }
-    }
-
-    private suspend fun advancePhase(prev: FocusSession, config: SessionConfig) {
-        val nextIndex = prev.cycleIndex + 1
-        val nextPhase = config.phaseAt(nextIndex)
-        if (prev.phase != SessionPhase.FOCUS || nextPhase == SessionPhase.FOCUS) {
-            // When focus completes we celebrate first; for other transitions just queue the next phase.
-            startSession(phase = nextPhase, cycleIndex = nextIndex)
+            // Home offers the next focus: starting it here would run it with nobody watching.
+            navigation.value = SessionNavigation.Back
         }
     }
 }

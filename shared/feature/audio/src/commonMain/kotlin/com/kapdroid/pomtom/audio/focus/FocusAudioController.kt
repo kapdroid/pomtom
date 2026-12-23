@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Coordinates ambient audio with the active focus session.
@@ -48,6 +50,9 @@ class FocusAudioController(
 
     private var collector: Job? = null
     private var armedTrackId: String? = null
+    private var latest: State? = null
+    /** [react] suspends while loading, so without this a restore could play after a pause or the end. */
+    private val reacting = Mutex()
 
     /**
      * Idempotent: starts the long-lived collector once. Safe to call from
@@ -68,7 +73,27 @@ class FocusAudioController(
                 audioLibrary.observeAll(),
             ) { trigger, configuredId, library ->
                 State(trigger = trigger, configuredId = configuredId, library = library)
-            }.collect { state -> react(state) }
+            }.collect { state ->
+                reacting.withLock {
+                    // Also ends a preview left playing on the sound screen, which can't close while hidden.
+                    if (latest?.trigger != null && state.trigger == null) engine.stopAll()
+                    latest = state
+                    react(state)
+                }
+            }
+        }
+    }
+
+    /**
+     * Ends the sound screen's [previews] and puts the session's own sound back. The session's sound
+     * starts first: with a silent gap the audio service would stop, and the background can't restart it.
+     */
+    fun restore(previews: Set<String>) {
+        scope.launch {
+            reacting.withLock {
+                latest?.let { react(it) }
+                previews.filter { it != armedTrackId }.forEach(engine::pause)
+            }
         }
     }
 
@@ -98,7 +123,7 @@ class FocusAudioController(
                 disarm()
             }
             SessionStatus.PAUSED -> if (trigger.phase == SessionPhase.FOCUS) {
-                pauseArmed(configuredId)
+                armedTrackId?.let(engine::pause)
             } else {
                 disarm()
             }
@@ -129,12 +154,8 @@ class FocusAudioController(
             }
             armedTrackId = trackId
         }
+        engine.setVolume(trackId, settingsRepository.current().masterVolume)
         engine.play(trackId)
-    }
-
-    private fun pauseArmed(expectedId: String) {
-        val armed = armedTrackId ?: return
-        if (armed == expectedId) engine.pause(armed)
     }
 
     private fun disarm() {

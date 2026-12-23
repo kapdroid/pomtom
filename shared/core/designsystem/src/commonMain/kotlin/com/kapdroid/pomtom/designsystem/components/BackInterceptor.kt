@@ -20,4 +20,4 @@ import androidx.compose.runtime.Composable
  * normal back behavior.
  */
 @Composable
-expect fun BackInterceptor(enabled: Boolean = true)
+expect fun BackInterceptor(enabled: Boolean = true, onBack: () -> Unit = {})

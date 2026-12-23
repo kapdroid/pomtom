@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import com.kapdroid.pomtom.designsystem.theme.PomtomTheme
+import com.kapdroid.pomtom.designsystem.theme.palettes.CarbonPalette
+import com.kapdroid.pomtom.designsystem.theme.palettes.NightPalette
 import com.kapdroid.pomtom.domain.entity.GoalColor
 import com.kapdroid.pomtom.domain.entity.GoalType
 
@@ -12,13 +14,15 @@ internal data class GoalGradient(val start: Color, val end: Color, val name: Str
 @Composable
 @ReadOnlyComposable
 internal fun GoalColor.gradient(): GoalGradient {
-    val colors = PomtomTheme.colors
+    // Carbon has no colours of its own, and five greys tell no goals apart.
+    val colors = PomtomTheme.colors.let { if (it == CarbonPalette) NightPalette else it }
     return when (this) {
         GoalColor.AMBER -> GoalGradient(colors.amber, colors.ember, "Sunset")
-        GoalColor.EMBER -> GoalGradient(colors.ember, Color(0xFFB8421C), "Ember")
-        GoalColor.ROSE -> GoalGradient(colors.rose, colors.ember, "Bloom")
-        GoalColor.SAGE -> GoalGradient(colors.sage, Color(0xFF5D7A5A), "Forest")
-        GoalColor.VIOLET -> GoalGradient(colors.violet, Color(0xFF6A54C4), "Dusk")
+        // In the light themes ember sits right next to amber, too close to tell two goals apart.
+        GoalColor.EMBER -> (if (colors.isDark) colors.ember else Color(0xFFB9540B)).let { GoalGradient(it, it, "Ember") }
+        GoalColor.ROSE -> GoalGradient(colors.rose, colors.rose, "Bloom")
+        GoalColor.SAGE -> GoalGradient(colors.sage, colors.sage, "Forest")
+        GoalColor.VIOLET -> GoalGradient(colors.violet, colors.violet, "Dusk")
     }
 }
 
@@ -29,10 +33,9 @@ internal fun GoalType.unitLabel(): String = when (this) {
     GoalType.DAYS -> "days"
 }
 
-internal fun GoalColor.glyph(): String = when (this) {
-    GoalColor.AMBER -> "✱"
-    GoalColor.EMBER -> "▲"
-    GoalColor.ROSE -> "♡"
-    GoalColor.SAGE -> "●"
-    GoalColor.VIOLET -> "◆"
+/** Ones up to ten, where a single session matters, then fives. */
+internal fun nextTarget(target: Int, up: Boolean): Int = when {
+    up -> if (target < 10) target + 1 else target + 5
+    target <= 10 -> (target - 1).coerceAtLeast(1)
+    else -> (target - 5).coerceAtLeast(10)
 }

@@ -42,6 +42,12 @@ WHERE phase = 'FOCUS'
   AND status = 'COMPLETED'
   AND started_at BETWEEN :from AND :to;
 
+selectFocusStarts:
+SELECT started_at
+FROM focus_session
+WHERE phase = 'FOCUS' AND status = 'COMPLETED' AND actual_ms > 0
+ORDER BY started_at DESC;
+
 selectCompletedFocusCount:
 SELECT COUNT(*)
 FROM focus_session
@@ -51,21 +57,22 @@ insert:
 INSERT INTO focus_session (id, goal_id, started_at, resumed_at, ended_at, planned_ms, actual_ms, phase, cycle_index, status, strict_mode)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+-- A finished session stays as it is, whatever arrives a moment too late.
 updateStatus:
 UPDATE focus_session
 SET status = :status,
     ended_at = :ended_at,
     actual_ms = :actual_ms
-WHERE id = :id;
+WHERE id = :id AND status IN ('RUNNING', 'PAUSED');
 
 updatePaused:
 UPDATE focus_session
 SET status = 'PAUSED',
     actual_ms = :actual_ms
-WHERE id = :id;
+WHERE id = :id AND status IN ('RUNNING', 'PAUSED');
 
 updateResumed:
 UPDATE focus_session
 SET status = 'RUNNING',
     resumed_at = :resumed_at
-WHERE id = :id;
+WHERE id = :id AND status IN ('RUNNING', 'PAUSED');

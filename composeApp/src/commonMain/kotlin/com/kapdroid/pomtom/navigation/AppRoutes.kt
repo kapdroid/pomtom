@@ -18,9 +18,6 @@ data object YouTabRoute
 data object AudioMixerRoute
 
 @Serializable
-data object SettingsRoute
-
-@Serializable
 data class CelebrateRoute(val sessionId: String, val goalId: String?)
 
 @Serializable

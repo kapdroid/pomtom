@@ -46,7 +46,11 @@ actual class AudioEngine(private val context: Context) {
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var focusRequest: AudioFocusRequest? = null
     private var hasFocus: Boolean = false
+    private var focusDelayed: Boolean = false
     private var serviceRunning: Boolean = false
+
+    /** Tracks silenced by a call or another app for a moment. The service stays up, as it can't restart from the background. */
+    private val interrupted = mutableSetOf<String>()
 
     init {
         scope.launch {
@@ -73,13 +77,22 @@ actual class AudioEngine(private val context: Context) {
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
-            AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pauseAll()
+            AudioManager.AUDIOFOCUS_LOSS -> pauseAll()
+            // A phone call, say: go quiet, stay in line for the speaker, and pick up again afterwards.
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                hasFocus = false
+                interrupted += _state.value.filterValues { it.isPlaying }.keys
+                interrupted.forEach { id ->
+                    players[id]?.playWhenReady = false
+                    // Still buffering, the player itself would report no change.
+                    mergeState(id) { it.copy(isPlaying = false) }
+                }
+            }
             AudioManager.AUDIOFOCUS_GAIN -> {
-                _state.value
-                    .filterValues { it.isPlaying }
-                    .keys
-                    .forEach { resumePlayer(it) }
+                hasFocus = true
+                val resume = interrupted.toList()
+                interrupted.clear()
+                resume.forEach(::begin)
             }
         }
     }
@@ -118,15 +131,47 @@ actual class AudioEngine(private val context: Context) {
 
     actual fun play(trackId: String) {
         runOnMain {
-            val player = players[trackId] ?: return@runOnMain
-            if (!ensureFocus()) return@runOnMain
-            player.playWhenReady = true
-            mergeState(trackId) { it.copy(isPlaying = true, errorMessage = null) }
+            if (trackId !in players) return@runOnMain
+            if (!ensureFocus()) {
+                silenceOthers(trackId)
+                if (focusDelayed) {
+                    // Started during a call: wait for the speaker. The service has to start now, as
+                    // it can't once the app is in the background.
+                    interrupted += trackId
+                    updateForegroundService(anyPlaying = true)
+                } else {
+                    relinquishFocusIfIdle()
+                }
+                return@runOnMain
+            }
+            begin(trackId)
+        }
+    }
+
+    /** Starts a sound once audio focus is held. */
+    private fun begin(trackId: String) {
+        val player = players[trackId] ?: return
+        interrupted -= trackId
+        // Count the new sound in before the old one goes: a moment with none stops the service,
+        // which can't start again once the app is in the background.
+        mergeState(trackId) { it.copy(isPlaying = true, errorMessage = null) }
+        silenceOthers(trackId)
+        if (player.playbackState == Player.STATE_IDLE) player.prepare() // it failed earlier: try again
+        player.playWhenReady = true
+    }
+
+    /** One sound at a time, whoever asks: the session or a preview. */
+    private fun silenceOthers(trackId: String) {
+        players.keys.filter { it != trackId }.forEach { other ->
+            interrupted -= other
+            players[other]?.playWhenReady = false
+            if (_state.value[other]?.isPlaying == true) mergeState(other) { it.copy(isPlaying = false) }
         }
     }
 
     actual fun pause(trackId: String) {
         runOnMain {
+            interrupted -= trackId
             players[trackId]?.playWhenReady = false
             mergeState(trackId) { it.copy(isPlaying = false) }
             relinquishFocusIfIdle()
@@ -135,6 +180,7 @@ actual class AudioEngine(private val context: Context) {
 
     actual fun stop(trackId: String) {
         runOnMain {
+            interrupted -= trackId
             players[trackId]?.let {
                 it.playWhenReady = false
                 it.seekTo(0L)
@@ -156,6 +202,7 @@ actual class AudioEngine(private val context: Context) {
 
     actual fun pauseAll() {
         runOnMain {
+            interrupted.clear()
             players.forEach { (id, player) ->
                 player.playWhenReady = false
                 mergeState(id) { it.copy(isPlaying = false) }
@@ -166,6 +213,7 @@ actual class AudioEngine(private val context: Context) {
 
     actual fun stopAll() {
         runOnMain {
+            interrupted.clear()
             players.forEach { (id, player) ->
                 player.playWhenReady = false
                 player.seekTo(0L)
@@ -230,23 +278,21 @@ actual class AudioEngine(private val context: Context) {
 
     private fun updateForegroundService(anyPlaying: Boolean) {
         if (anyPlaying && !serviceRunning) {
-            PomtomAudioService.start(context)
-            serviceRunning = true
-        } else if (!anyPlaying && serviceRunning) {
+            // Refused when the app is in the background. Losing the service is better than crashing.
+            serviceRunning = runCatching { PomtomAudioService.start(context) }
+                .onFailure { Napier.w(it) { "Audio service could not start" } }
+                .isSuccess
+        } else if (!anyPlaying && serviceRunning && interrupted.isEmpty()) {
             PomtomAudioService.stop(context)
             serviceRunning = false
         }
     }
 
     private fun unloadInternal(trackId: String) {
+        interrupted -= trackId
         players.remove(trackId)?.release()
         _state.update { current -> current - trackId }
-    }
-
-    private fun resumePlayer(trackId: String) {
-        val player = players[trackId] ?: return
-        if (!ensureFocus()) return
-        player.playWhenReady = true
+        relinquishFocusIfIdle()
     }
 
     private fun toMediaItem(source: AudioSource): MediaItem = when (source) {
@@ -270,8 +316,10 @@ actual class AudioEngine(private val context: Context) {
         override fun onPlayerError(error: PlaybackException) {
             Napier.e(error) { "Playback error for $trackId" }
             mergeState(trackId) {
-                it.copy(isPlaying = false, errorMessage = error.errorCodeName)
+                it.copy(isPlaying = false, errorMessage = "Can’t play this file")
             }
+            interrupted -= trackId
+            relinquishFocusIfIdle()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -290,8 +338,8 @@ actual class AudioEngine(private val context: Context) {
                         .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
                         .build(),
                 )
-                .setAcceptsDelayedFocusGain(false)
-                .setOnAudioFocusChangeListener(focusListener)
+                .setAcceptsDelayedFocusGain(true)
+                .setOnAudioFocusChangeListener(focusListener, mainHandler)
                 .build()
                 .also { focusRequest = it }
             manager.requestAudioFocus(request)
@@ -304,13 +352,13 @@ actual class AudioEngine(private val context: Context) {
             )
         }
         hasFocus = granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        focusDelayed = granted == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
         return hasFocus
     }
 
     private fun relinquishFocusIfIdle() {
-        if (!hasFocus) return
-        val anyPlaying = _state.value.values.any { it.isPlaying }
-        if (anyPlaying) return
+        if (interrupted.isNotEmpty() || _state.value.values.any { it.isPlaying }) return
+        updateForegroundService(anyPlaying = false)
         val manager = audioManager ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             focusRequest?.let { manager.abandonAudioFocusRequest(it) }

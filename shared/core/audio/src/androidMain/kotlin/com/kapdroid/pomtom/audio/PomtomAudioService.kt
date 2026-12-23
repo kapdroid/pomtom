@@ -3,6 +3,7 @@ package com.kapdroid.pomtom.audio
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -32,6 +33,8 @@ class PomtomAudioService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        inForeground = true
+        if (!wanted) stop(this)
         return START_NOT_STICKY
     }
 
@@ -53,9 +56,13 @@ class PomtomAudioService : Service() {
     }
 
     private fun buildNotification(): Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-        .setContentTitle("Pomtom")
+        .setContentTitle("PomTom")
         .setContentText("Focus sounds playing")
-        .setSmallIcon(android.R.drawable.ic_media_play)
+        .setSmallIcon(com.kapdroid.pomtom.platform.R.drawable.ic_stat_pomtom)
+        .setContentIntent(
+            packageManager.getLaunchIntentForPackage(packageName)
+                ?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) },
+        )
         .setOngoing(true)
         .setSilent(true)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -66,7 +73,14 @@ class PomtomAudioService : Service() {
         private const val CHANNEL_ID = "pomtom_audio"
         private const val NOTIFICATION_ID = 4242
 
+        // Android kills the app if a service is stopped between startForegroundService() and
+        // startForeground(). So a stop that comes too early waits for onStartCommand.
+        // Main thread only, like everything that drives this service.
+        private var wanted = false
+        private var inForeground = false
+
         fun start(context: Context) {
+            wanted = true
             val intent = Intent(context, PomtomAudioService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -76,6 +90,9 @@ class PomtomAudioService : Service() {
         }
 
         fun stop(context: Context) {
+            wanted = false
+            if (!inForeground) return
+            inForeground = false
             context.stopService(Intent(context, PomtomAudioService::class.java))
         }
     }

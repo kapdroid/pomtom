@@ -25,6 +25,9 @@ interface GoalsRepository {
     suspend fun delete(goalId: String)
     suspend fun markCompleted(goalId: String, atMs: Long)
 
+    /** The next focus counts toward one goal, so every goal but [goalId] stops being up next. */
+    suspend fun keepOnlyNext(goalId: String)
+
     suspend fun nextAttachable(): Goal?
     suspend fun allAttachableForSession(): List<Goal>
 }

@@ -1,9 +1,10 @@
 package com.kapdroid.pomtom.timer.presentation.components
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,9 +37,9 @@ fun DurationPicker(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(56.dp)
             .clip(pillShape)
-            .background(if (colors.isDark) colors.bg2.copy(alpha = 0.65f) else colors.surface2)
+            .background(colors.surface)
             .border(width = 1.dp, color = colors.ink3.copy(alpha = 0.30f), shape = pillShape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -47,21 +47,24 @@ fun DurationPicker(
     ) {
         options.forEach { duration ->
             val isSelected = duration == selected
-            val height by animateDpAsState(targetValue = if (isSelected) 46.dp else 38.dp, label = "dp-h")
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(height)
+                    .weight(if (isSelected) 1.5f else 1f)
+                    .height(48.dp)
                     .clip(pillShape)
                     .background(
                         if (isSelected) Brush.horizontalGradient(listOf(colors.amber, colors.ember))
                         else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)),
                     )
-                    .clickable(role = Role.RadioButton) { onSelected(duration) },
+                    .selectable(selected = isSelected, role = Role.RadioButton) { onSelected(duration) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "${duration.inWholeMinutes} min",
+                    // Only the chosen one spells out the unit, so five lengths fit with large text too.
+                    text = if (isSelected) "${duration.inWholeMinutes} min" else "${duration.inWholeMinutes}",
+                    modifier = Modifier.semantics { contentDescription = "${duration.inWholeMinutes} minutes" },
+                    maxLines = 1,
+                    softWrap = false,
                     style = PomtomTheme.typography.label,
                     color = if (isSelected) colors.onAccent else colors.ink2,
                 )

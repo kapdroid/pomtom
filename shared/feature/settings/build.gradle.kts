@@ -44,12 +44,15 @@ kotlin {
             implementation(projects.shared.core.database)
             implementation(projects.shared.core.filepicker)
         }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
     }
 }
 
 android {
     namespace = "com.kapdroid.pomtom.settings"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

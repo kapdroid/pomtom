@@ -7,6 +7,8 @@ import com.kapdroid.pomtom.domain.entity.SessionPhase
 import com.kapdroid.pomtom.domain.entity.SessionStatus
 import com.kapdroid.pomtom.domain.repository.GoalsRepository
 import com.kapdroid.pomtom.domain.repository.SessionRepository
+import com.kapdroid.pomtom.domain.repository.SettingsRepository
+import com.kapdroid.pomtom.domain.usecase.StartFocusSessionUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,25 +22,43 @@ data class CelebrateUiState(
     val goal: Goal? = null,
     val sessionsCount: Int = 0,
     val focusedMs: Long = 0L,
-    val brokenCount: Int = 0,
     val sessionFocusedMs: Long = 0L,
-)
+    val breakPhase: SessionPhase = SessionPhase.SHORT_BREAK,
+    val breakMinutes: Int = 0,
+) {
+    val goalCompleted: Boolean get() = goal?.isCompleted == true
+}
 
 sealed interface CelebrateUiEvent {
     data class Bind(val sessionId: String, val goalId: String?) : CelebrateUiEvent
+    data class StartBreak(val onStarted: () -> Unit) : CelebrateUiEvent
 }
 
 class CelebrateViewModel(
     private val goalsRepository: GoalsRepository,
     private val sessionRepository: SessionRepository,
+    private val settingsRepository: SettingsRepository,
+    private val startSession: StartFocusSessionUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CelebrateUiState())
     val uiState: StateFlow<CelebrateUiState> = _state.asStateFlow()
+    private var breakIndex = 1
+    private var breakStarted = false
 
     fun onEvent(event: CelebrateUiEvent) {
         when (event) {
             is CelebrateUiEvent.Bind -> bind(event.sessionId, event.goalId)
+            is CelebrateUiEvent.StartBreak -> startBreak(event.onStarted)
+        }
+    }
+
+    private fun startBreak(onStarted: () -> Unit) {
+        if (breakStarted) return
+        breakStarted = true
+        viewModelScope.launch {
+            startSession(phase = _state.value.breakPhase, cycleIndex = breakIndex)
+            onStarted()
         }
     }
 
@@ -48,10 +68,13 @@ class CelebrateViewModel(
         viewModelScope.launch {
             val session = sessionRepository.getById(sessionId)
             val goal = goalId?.let { goalsRepository.getById(it) }
-            val (sessions, focused, broken) = if (goalId != null) {
+            val config = settingsRepository.current().sessionConfig
+            breakIndex = (session?.cycleIndex ?: 0) + 1
+            val breakPhase = config.phaseAt(breakIndex)
+            val (sessions, focused) = if (goalId != null) {
                 aggregateForGoal(goalId)
             } else {
-                Triple(0, 0L, 0)
+                0 to 0L
             }
             _state.update {
                 it.copy(
@@ -59,30 +82,18 @@ class CelebrateViewModel(
                     goal = goal,
                     sessionsCount = sessions,
                     focusedMs = focused,
-                    brokenCount = broken,
                     sessionFocusedMs = session?.actualMs ?: 0L,
+                    breakPhase = breakPhase,
+                    breakMinutes = config.durationFor(breakPhase).inWholeMinutes.toInt(),
                 )
             }
         }
     }
 
-    private suspend fun aggregateForGoal(goalId: String): Triple<Int, Long, Int> {
-        val sessions = sessionRepository.observeRecent(limit = 500).first()
-        var completed = 0
-        var focusedMs = 0L
-        var broken = 0
-        sessions.forEach { s ->
-            if (s.goalId != goalId) return@forEach
-            if (s.phase != SessionPhase.FOCUS) return@forEach
-            when (s.status) {
-                SessionStatus.COMPLETED -> {
-                    completed += 1
-                    focusedMs += s.actualMs
-                }
-                SessionStatus.ABORTED -> broken += 1
-                else -> Unit
-            }
+    private suspend fun aggregateForGoal(goalId: String): Pair<Int, Long> {
+        val sessions = sessionRepository.observeRecent(limit = 500).first().filter {
+            it.goalId == goalId && it.phase == SessionPhase.FOCUS && it.status == SessionStatus.COMPLETED
         }
-        return Triple(completed, focusedMs, broken)
+        return sessions.size to sessions.sumOf { it.actualMs }
     }
 }

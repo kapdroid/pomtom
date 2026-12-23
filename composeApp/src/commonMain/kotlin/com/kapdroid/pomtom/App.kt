@@ -1,6 +1,7 @@
 package com.kapdroid.pomtom
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -10,6 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kapdroid.pomtom.audio.AudioEngine
 import com.kapdroid.pomtom.audio.AudioSource
@@ -19,31 +22,22 @@ import com.kapdroid.pomtom.common.EventBus
 import io.github.aakira.napier.Napier
 import com.kapdroid.pomtom.designsystem.components.LocalWallpaperPath
 import com.kapdroid.pomtom.designsystem.theme.PomtomTheme
-import com.kapdroid.pomtom.designsystem.theme.palettes.CarbonPalette
-import com.kapdroid.pomtom.designsystem.theme.palettes.DuskPalette
-import com.kapdroid.pomtom.designsystem.theme.palettes.ForestPalette
-import com.kapdroid.pomtom.designsystem.theme.palettes.MochaPalette
-import com.kapdroid.pomtom.designsystem.theme.palettes.PaperPalette
-import com.kapdroid.pomtom.designsystem.theme.palettes.RosePalette
-import com.kapdroid.pomtom.designsystem.theme.palettes.SakuraPalette
-import com.kapdroid.pomtom.di.appModule
-import com.kapdroid.pomtom.di.platformKoinConfig
-import com.kapdroid.pomtom.domain.entity.AppTheme
+import com.kapdroid.pomtom.settings.presentation.palette
+import com.kapdroid.pomtom.designsystem.util.SystemBarIcons
 import com.kapdroid.pomtom.domain.repository.SettingsRepository
 import com.kapdroid.pomtom.domain.repository.WallpaperRepository
 import com.kapdroid.pomtom.navigation.AppNavHost
 import com.kapdroid.pomtom.navigation.OnboardingRoute
 import com.kapdroid.pomtom.navigation.TimerTabRoute
 import com.kapdroid.pomtom.platform.Haptics
-import org.koin.compose.KoinApplication
+import com.kapdroid.pomtom.timer.SessionFinisher
+import com.kapdroid.pomtom.timer.SessionNotificationController
+import org.koin.compose.KoinContext
 import org.koin.compose.koinInject
 
 @Composable
 fun App() {
-    KoinApplication(application = {
-        platformKoinConfig()
-        modules(appModule)
-    }) {
+    KoinContext {
         PlatformBootstrap {
             ThemedApp()
         }
@@ -59,16 +53,12 @@ private fun ThemedApp() {
 
     val focusAudioController: FocusAudioController = koinInject()
     LaunchedEffect(focusAudioController) { focusAudioController.start() }
+    val sessionNotifications: SessionNotificationController = koinInject()
+    LaunchedEffect(sessionNotifications) { sessionNotifications.start() }
+    val sessionFinisher: SessionFinisher = koinInject()
+    LaunchedEffect(sessionFinisher) { sessionFinisher.start() }
 
-    val palette = when (settings.theme) {
-        AppTheme.DUSK -> DuskPalette
-        AppTheme.PAPER -> PaperPalette
-        AppTheme.FOREST -> ForestPalette
-        AppTheme.ROSE -> RosePalette
-        AppTheme.MOCHA -> MochaPalette
-        AppTheme.CARBON -> CarbonPalette
-        AppTheme.SAKURA -> SakuraPalette
-    }
+    val palette = settings.theme.palette(isSystemInDarkTheme())
     val wallpaperPath by produceState<String?>(initialValue = null, settings.wallpaperId, wallpaperRepository) {
         value = settings.wallpaperId?.let { wallpaperRepository.getById(it)?.localPath }
     }
@@ -76,6 +66,7 @@ private fun ThemedApp() {
         value = if (settingsRepository.current().firstRunComplete) TimerTabRoute else OnboardingRoute
     }
     PomtomTheme(colors = palette) {
+        SystemBarIcons(darkStatus = !palette.isDark)
         CompositionLocalProvider(LocalWallpaperPath provides wallpaperPath) {
             Box(
                 modifier = Modifier
@@ -95,12 +86,13 @@ private fun ThemedApp() {
 // event, plus a one-shot completion chime when a focus session finishes. Kept
 // at the App root so the feedback fires regardless of which screen is on top
 // (the user might have already navigated away from Strict by the time the
-// completion event lands — the chime should still play). The chime is scaled
-// by the user's masterVolume so a 0-volume preference silences it cleanly.
+// completion event lands — the chime should still play). Turning the focus sound
+// down doesn't make the chime harder to hear; turning it off silences both.
 @Composable
 private fun HapticsBridge() {
     val eventBus: EventBus = koinInject()
     val haptics: Haptics = koinInject()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val audioEngine: AudioEngine = koinInject()
     val settingsRepository: SettingsRepository = koinInject()
     LaunchedEffect(eventBus, haptics, audioEngine, settingsRepository) {
@@ -108,13 +100,15 @@ private fun HapticsBridge() {
         eventBus.events.collect { event ->
             Napier.d { "PomtomBridge: event = $event" }
             when (event) {
-                is DomainEvent.SessionCompleted -> {
+                is DomainEvent.SessionCompleted, is DomainEvent.BreakCompleted -> {
+                    // Off screen, the "session finished" notification makes the sound instead.
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@collect
                     haptics.success()
                     val volume = settingsRepository.current().masterVolume
-                    Napier.d { "PomtomBridge: SessionCompleted -> playOneShot(chime) at gain=$volume" }
+                    Napier.d { "PomtomBridge: SessionCompleted -> playOneShot(chime)" }
                     audioEngine.playOneShot(
                         source = AudioSource.Bundled("files/audio/chime.mp3"),
-                        gain = volume,
+                        gain = if (volume > 0f) 1f else 0f,
                     )
                 }
                 is DomainEvent.SessionAborted -> haptics.warning()

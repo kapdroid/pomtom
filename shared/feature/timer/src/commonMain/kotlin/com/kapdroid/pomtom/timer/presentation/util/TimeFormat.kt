@@ -1,6 +1,5 @@
 package com.kapdroid.pomtom.timer.presentation.util
 
-import kotlin.math.floor
 
 object TimeFormat {
     fun mmss(milliseconds: Long): String {
@@ -15,6 +14,4 @@ object TimeFormat {
             append(seconds)
         }
     }
-
-    fun minutes(milliseconds: Long): Int = floor(milliseconds / 60_000.0).toInt()
 }

@@ -1,6 +1,12 @@
 package com.kapdroid.pomtom.domain.entity
 
 enum class AppTheme(val displayName: String) {
+    /** Ripe by day, Sundown when the phone is in dark mode. */
+    AUTO("Auto"),
+    RIPE("Ripe"),
+    SUNDOWN("Sundown"),
+    TOMATO("Tomato"),
+    NIGHT("Night"),
     DUSK("Dusk"),
     PAPER("Paper"),
     FOREST("Forest"),
@@ -10,9 +16,7 @@ enum class AppTheme(val displayName: String) {
     SAKURA("Sakura");
 
     companion object {
-        // Paper is the default — light cream surface that matches the launcher icon
-        // background and the splash screen for a continuous "first launch" feel.
-        val Default = PAPER
+        val Default = AUTO
         fun fromIdOrDefault(id: String?): AppTheme = entries.firstOrNull { it.name == id } ?: Default
     }
 }

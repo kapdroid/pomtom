@@ -32,6 +32,9 @@ kotlin {
             implementation(libs.compottie)
             implementation(libs.compottie.resources)
         }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.core.ktx)
@@ -41,7 +44,7 @@ kotlin {
 
 android {
     namespace = "com.kapdroid.pomtom.designsystem"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

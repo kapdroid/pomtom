@@ -91,12 +91,13 @@ kotlin {
 
 android {
     namespace = "com.kapdroid.pomtom"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.kapdroid.pomtom"
+        // Play Store identity: permanent once uploaded. The code namespace stays com.kapdroid.pomtom.
+        applicationId = "com.kapdroid.pomodoro"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 2
         versionName = "1.0.0"
     }
@@ -125,11 +126,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = if (!keystoreProps.isEmpty) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            // No keystore.properties -> unsigned output, never a debug-signed one that Play rejects.
+            signingConfig = signingConfigs.getByName("release").takeIf { !keystoreProps.isEmpty }
         }
     }
 

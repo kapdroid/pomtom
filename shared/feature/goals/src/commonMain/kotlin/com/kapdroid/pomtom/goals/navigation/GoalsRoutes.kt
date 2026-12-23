@@ -17,14 +17,6 @@ data object GoalsListRoute
 @Serializable
 data object NewGoalRoute
 
-fun NavGraphBuilder.goalsGraph(
-    onBack: () -> Unit,
-    onCreate: () -> Unit,
-) {
-    composable<GoalsListRoute> {
-        GoalsScreen(
-            onBack = onBack,
-            onCreate = onCreate,
-        )
-    }
+fun NavGraphBuilder.goalsGraph(onCreate: () -> Unit) {
+    composable<GoalsListRoute> { GoalsScreen(onCreate = onCreate) }
 }

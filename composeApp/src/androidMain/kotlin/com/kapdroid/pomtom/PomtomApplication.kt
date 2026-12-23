@@ -1,5 +1,6 @@
 package com.kapdroid.pomtom
 
+import com.kapdroid.pomtom.di.startKoinOnce
 import android.app.Application
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
@@ -13,6 +14,7 @@ class PomtomApplication : Application() {
         // via `adb logcat | grep Napier`. Without this, every Napier.d/e
         // call is dropped silently.
         Napier.base(DebugAntilog())
+        startKoinOnce()
     }
 }
 

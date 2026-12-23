@@ -22,10 +22,11 @@ SELECT * FROM goal WHERE completed_at IS NULL ORDER BY created_at DESC;
 selectById:
 SELECT * FROM goal WHERE id = :id;
 
+-- Same order as selectActive: Home shows the first goal, so that is the one that gets the session.
 selectNextAttachable:
 SELECT * FROM goal
 WHERE completed_at IS NULL AND attach_mode = 'NEXT_SESSION'
-ORDER BY created_at ASC
+ORDER BY created_at DESC
 LIMIT 1;
 
 selectAllSessionAttachable:
@@ -53,6 +54,9 @@ SET title = :title,
     color = :color,
     completed_at = :completed_at
 WHERE id = :id;
+
+keepOnlyNext:
+UPDATE goal SET attach_mode = 'MANUAL' WHERE id != :id AND attach_mode = 'NEXT_SESSION';
 
 markCompleted:
 UPDATE goal SET completed_at = :completed_at, progress = target WHERE id = :id;

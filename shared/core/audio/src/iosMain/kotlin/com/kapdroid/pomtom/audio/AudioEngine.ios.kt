@@ -19,8 +19,9 @@ import platform.Foundation.NSBundle
 import platform.Foundation.NSURL
 
 // Compose Resources packages bundled assets inside the framework bundle under
-//   compose-resources/{path}
-private const val COMPOSE_RESOURCES_BUNDLE_PREFIX = "compose-resources"
+//   compose-resources/composeResources/{moduleQualifier}/{path}
+private const val COMPOSE_RESOURCES_BUNDLE_PREFIX =
+    "compose-resources/composeResources/pomtom.composeapp.generated.resources"
 
 @OptIn(ExperimentalForeignApi::class)
 actual class AudioEngine {
@@ -79,6 +80,8 @@ actual class AudioEngine {
 
     actual fun play(trackId: String) {
         val handle = tracks[trackId] ?: return
+        // One sound at a time, whoever asks: the session or a preview.
+        tracks.keys.filter { it != trackId && _state.value[it]?.isPlaying == true }.forEach { pause(it) }
         if (!engine.isRunning()) {
             engine.prepare()
             engine.startAndReturnError(null)

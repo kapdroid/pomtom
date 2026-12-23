@@ -1,57 +1,68 @@
 package com.kapdroid.pomtom.timer.presentation
 
-import androidx.compose.animation.core.EaseInOutSine
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kapdroid.pomtom.designsystem.components.AuroraBackground
+import com.kapdroid.pomtom.designsystem.components.ChunkyButton
+import com.kapdroid.pomtom.designsystem.components.ProgressBar
+import com.kapdroid.pomtom.designsystem.components.ProgressMark
+import com.kapdroid.pomtom.designsystem.components.RipeningColors
+import com.kapdroid.pomtom.designsystem.components.SkyScene
+import com.kapdroid.pomtom.designsystem.components.fadeIntoPage
+import com.kapdroid.pomtom.designsystem.components.night
+import com.kapdroid.pomtom.designsystem.components.LocalWallpaperPath
 import com.kapdroid.pomtom.designsystem.theme.PomtomTheme
 import com.kapdroid.pomtom.designsystem.util.WithWindowMetrics
+import com.kapdroid.pomtom.designsystem.util.softCard
+import com.kapdroid.pomtom.domain.entity.Goal
 import com.kapdroid.pomtom.timer.presentation.components.ConfettiOverlay
+import com.kapdroid.pomtom.timer.presentation.components.stageColors
+import com.kapdroid.pomtom.timer.presentation.util.finishLine
+import com.kapdroid.pomtom.timer.presentation.util.goalMarks
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun CelebrateScreen(
     sessionId: String,
     goalId: String?,
+    onStartBreak: () -> Unit,
     onClose: () -> Unit,
     onSetNextGoal: () -> Unit,
     viewModel: CelebrateViewModel = koinViewModel(),
@@ -60,382 +71,125 @@ fun CelebrateScreen(
     LaunchedEffect(sessionId, goalId) {
         viewModel.onEvent(CelebrateUiEvent.Bind(sessionId = sessionId, goalId = goalId))
     }
-    AuroraBackground {
-        Box(modifier = Modifier.fillMaxSize()) {
-            ConfettiOverlay(pieceCount = 56, seed = sessionId.hashCode().toLong())
-            CelebrateContent(
-                state = state,
-                onClose = onClose,
-                onSetNextGoal = onSetNextGoal,
-            )
+    val sky = PomtomTheme.colors.sky
+    val scene = if (sky && LocalWallpaperPath.current == null) night else null
+    val pop = remember { Animatable(0.6f) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow)) }
+
+    AuroraBackground(focus = true) {
+        WithWindowMetrics { metrics ->
+            val look = stageColors(scene.takeUnless { metrics.isLandscape })
+            val words: @Composable () -> Unit = {
+                Text(
+                    text = when {
+                        state.goalCompleted -> if (sky) "Goal reached!" else "Goal picked!"
+                        sky -> "Moon is up"
+                        else -> "Fully ripe!"
+                    },
+                    modifier = Modifier.semantics { heading() },
+                    style = PomtomTheme.typography.display,
+                    color = look.top,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (state.isLoading) "" else finishLine(state.goal, state.sessionFocusedMs, state.sessionsCount, state.focusedMs),
+                    style = PomtomTheme.typography.titleSans,
+                    color = look.top,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            val actions: @Composable ColumnScope.() -> Unit = {
+                state.goal?.let { GoalCard(it) }
+                Spacer(Modifier.height(16.dp))
+                ChunkyButton(
+                    label = if (state.isLoading) "Take a break" else "Take a ${state.breakMinutes} minute break",
+                    onClick = { viewModel.onEvent(CelebrateUiEvent.StartBreak(onStartBreak)) },
+                    // The length isn't known for the first moment.
+                    enabled = !state.isLoading,
+                    inkFill = !sky,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Box(
+                    Modifier
+                        .padding(top = 6.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = if (state.goalCompleted) onSetNextGoal else onClose)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (state.goalCompleted) "Choose the next goal" else "Done for now",
+                        style = PomtomTheme.typography.bodyEmphasis,
+                        color = if (scene != null && !metrics.isLandscape) look.ground else PomtomTheme.colors.ink,
+                    )
+                }
+            }
+
+            if (metrics.isLandscape) {
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        if (scene != null) SkyScene(scene, Modifier.fillMaxSize().fadeIntoPage())
+                        else Box(Modifier.scale(pop.value)) { ProgressMark(1f, metrics.heightDp * 0.6f) }
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        words()
+                        Spacer(Modifier.height(18.dp))
+                        actions()
+                    }
+                }
+            } else {
+                if (scene != null) SkyScene(scene, Modifier.fillMaxSize())
+                Column(
+                    Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // The buttons stay put; a long goal name or large text scrolls above them.
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = if (scene != null) Arrangement.Top else Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (scene != null) {
+                            Spacer(Modifier.height(metrics.heightDp * 0.3f)) // The moon hangs here.
+                        } else {
+                            Box(Modifier.scale(pop.value)) { ProgressMark(1f, min(260.dp, metrics.heightDp * 0.32f)) }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        words()
+                        Spacer(Modifier.height(16.dp))
+                    }
+                    actions()
+                }
+            }
+            if (scene == null) ConfettiOverlay(pieceCount = 44, seed = sessionId.hashCode().toLong())
         }
     }
 }
 
 @Composable
-private fun CelebrateContent(
-    state: CelebrateUiState,
-    onClose: () -> Unit,
-    onSetNextGoal: () -> Unit,
-) {
-    WithWindowMetrics { metrics ->
-        if (metrics.isLandscape) CelebrateLandscape(state, onClose, onSetNextGoal)
-        else CelebratePortrait(state, onClose, onSetNextGoal)
-    }
-}
-
-@Composable
-private fun CelebratePortrait(
-    state: CelebrateUiState,
-    onClose: () -> Unit,
-    onSetNextGoal: () -> Unit,
-) {
+private fun GoalCard(goal: Goal) {
     val colors = PomtomTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 22.dp, vertical = 18.dp),
-    ) {
-        Spacer(modifier = Modifier.weight(1f))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            HaloMark()
-            Spacer(Modifier.height(22.dp))
-            CelebrateLabel(hasGoal = state.goal != null)
-            Spacer(Modifier.height(12.dp))
-            CelebrateHeadline(state = state)
-            Spacer(Modifier.height(14.dp))
-            CelebrateSubcopy(state = state)
-            Spacer(Modifier.height(28.dp))
-            CelebrateStatsRow(state = state)
+    Column(Modifier.fillMaxWidth().softCard().padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+            Text(goal.title, Modifier.weight(1f), style = PomtomTheme.typography.bodyEmphasis, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${goal.progress} of ${goal.target}", style = PomtomTheme.typography.bodyEmphasis, color = colors.ink)
         }
-        Spacer(modifier = Modifier.weight(1f))
-        CelebrateActions(
-            hasGoal = state.goal != null,
-            onClose = onClose,
-            onSetNextGoal = onSetNextGoal,
-        )
-        Spacer(Modifier.navigationBarsPadding())
-    }
-}
-
-// Landscape celebrate: halo + label on the left (the visual prize), text + stats +
-// actions stacked on the right. Confetti rains across both halves.
-@Composable
-private fun CelebrateLandscape(
-    state: CelebrateUiState,
-    onClose: () -> Unit,
-    onSetNextGoal: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 28.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier.weight(1f).fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            HaloMark()
+        val marks = goalMarks(goal)
+        if (marks == null || colors.sky) {
+            ProgressBar(goal.percent, if (colors.sky) listOf(colors.violet, colors.ember) else RipeningColors, Modifier.fillMaxWidth().height(10.dp))
+        } else {
+            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val size = min(26.dp, (maxWidth - 4.dp * (marks.size - 1)) / marks.size)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    marks.forEach { done -> ProgressMark(if (done) 1f else 0f, size, Modifier.alpha(if (done) 1f else 0.4f)) }
+                }
+            }
         }
-        Spacer(Modifier.width(20.dp))
-        Column(
-            modifier = Modifier.weight(1.1f).fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            CelebrateLabel(hasGoal = state.goal != null)
-            Spacer(Modifier.height(12.dp))
-            CelebrateHeadline(state = state)
-            Spacer(Modifier.height(14.dp))
-            CelebrateSubcopy(state = state)
-            Spacer(Modifier.height(24.dp))
-            CelebrateStatsRow(state = state)
-            Spacer(Modifier.height(24.dp))
-            CelebrateActions(
-                hasGoal = state.goal != null,
-                onClose = onClose,
-                onSetNextGoal = onSetNextGoal,
-            )
-            Spacer(Modifier.navigationBarsPadding())
-        }
-    }
-}
-
-@Composable
-private fun CelebrateLabel(hasGoal: Boolean) {
-    val colors = PomtomTheme.colors
-    Text(
-        text = if (hasGoal) "GOAL COMPLETE" else "SESSION COMPLETE",
-        style = PomtomTheme.typography.caption.copy(letterSpacing = 3.0.sp),
-        color = colors.amber,
-    )
-}
-
-@Composable
-private fun HaloMark() {
-    val colors = PomtomTheme.colors
-    val transition = rememberInfiniteTransition(label = "halo")
-    val breathe by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "halo-breathe",
-    )
-    Box(
-        modifier = Modifier.size(150.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .scale(breathe)
-                .size(150.dp)
-                .clip(androidx.compose.foundation.shape.CircleShape)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(colors.amber.copy(alpha = 0.40f), Color.Transparent),
-                    ),
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .size(120.dp)
-                .clip(androidx.compose.foundation.shape.CircleShape)
-                .background(
-                    brush = Brush.linearGradient(listOf(colors.amber, colors.ember)),
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            CheckMark(color = colors.bg0)
-        }
-    }
-}
-
-@Composable
-private fun CheckMark(color: Color) {
-    androidx.compose.foundation.Canvas(modifier = Modifier.size(64.dp)) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(width = w * 0.08f, cap = StrokeCap.Round, pathEffect = PathEffect.cornerPathEffect(8f))
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.22f, h * 0.52f)
-            lineTo(w * 0.42f, h * 0.74f)
-            lineTo(w * 0.78f, h * 0.30f)
-        }
-        drawPath(path = path, color = color, style = stroke)
-    }
-}
-
-@Composable
-private fun CelebrateHeadline(state: CelebrateUiState) {
-    val colors = PomtomTheme.colors
-    val title = state.goal?.title ?: "A finished session."
-    val parts = if (state.goal != null) splitTitle(title) else null
-    if (parts == null) {
-        Text(
-            text = title,
-            style = PomtomTheme.typography.display.copy(
-                fontStyle = FontStyle.Normal,
-                fontWeight = FontWeight.Normal,
-                fontSize = 44.sp,
-                lineHeight = 46.sp,
-                letterSpacing = (-0.8).sp,
-            ),
-            color = colors.ink,
-        )
-    } else {
-        Text(
-            text = parts.first,
-            style = PomtomTheme.typography.display.copy(
-                fontStyle = FontStyle.Normal,
-                fontWeight = FontWeight.Normal,
-                fontSize = 44.sp,
-                lineHeight = 46.sp,
-                letterSpacing = (-0.8).sp,
-            ),
-            color = colors.ink,
-        )
-        Text(
-            text = parts.second,
-            style = PomtomTheme.typography.display.copy(
-                fontStyle = FontStyle.Italic,
-                fontWeight = FontWeight.Normal,
-                fontSize = 44.sp,
-                lineHeight = 46.sp,
-                letterSpacing = (-0.8).sp,
-            ),
-            color = colors.ink,
-        )
-    }
-}
-
-private fun splitTitle(title: String): Pair<String, String> {
-    val trimmed = title.trim()
-    val splitIndex = trimmed.lastIndexOfAny(charArrayOf(' ', '·', '-', '—'))
-    if (splitIndex <= 0) return Pair(trimmed, "")
-    val tail = trimmed.substring(splitIndex + 1).trim()
-    val head = trimmed.substring(0, splitIndex).trim()
-    if (tail.isEmpty()) return Pair(trimmed, "")
-    return Pair("$head ", tail + ".")
-}
-
-@Composable
-private fun CelebrateSubcopy(state: CelebrateUiState) {
-    val colors = PomtomTheme.colors
-    val sub = buildSubcopy(state)
-    Text(
-        text = sub,
-        style = PomtomTheme.typography.body.copy(fontSize = 15.sp, lineHeight = 22.sp),
-        color = colors.ink2,
-        modifier = Modifier.alpha(0.95f),
-    )
-}
-
-private fun buildSubcopy(state: CelebrateUiState): String {
-    val focused = humanDuration(state.focusedMs)
-    return when {
-        state.goal != null && state.sessionsCount > 0 -> "${state.sessionsCount} sessions. $focused of quiet work. That's a draft."
-        state.goal != null -> "Goal complete. Take a breath."
-        state.sessionFocusedMs > 0 -> "${humanDuration(state.sessionFocusedMs)} of focus. Well done."
-        else -> "Quiet work, finished."
-    }
-}
-
-private fun humanDuration(ms: Long): String {
-    if (ms <= 0L) return "0m"
-    val totalMinutes = (ms / 60_000L).toInt()
-    val hours = totalMinutes / 60
-    val minutes = totalMinutes % 60
-    return when {
-        hours == 0 -> "${minutes}m"
-        minutes == 0 -> "${hours}h"
-        else -> "${hours}h ${minutes}m"
-    }
-}
-
-@Composable
-private fun CelebrateStatsRow(state: CelebrateUiState) {
-    val sessions = if (state.goal != null) state.sessionsCount else 1
-    val focusedLabel = if (state.goal != null && state.focusedMs > 0L) humanDuration(state.focusedMs)
-    else humanDuration(state.sessionFocusedMs)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        MiniStat(value = sessions.toString(), label = "SESSIONS")
-        Divider()
-        MiniStat(value = focusedLabel, label = "FOCUSED")
-        Divider()
-        MiniStat(value = state.brokenCount.toString(), label = "BROKEN")
-    }
-}
-
-@Composable
-private fun MiniStat(value: String, label: String) {
-    val colors = PomtomTheme.colors
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = PomtomTheme.typography.titleSerif.copy(
-                fontStyle = FontStyle.Normal,
-                fontWeight = FontWeight.Normal,
-                fontSize = 26.sp,
-                lineHeight = 30.sp,
-            ),
-            color = colors.ink,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = PomtomTheme.typography.caption.copy(letterSpacing = 2.4.sp, fontSize = 9.sp),
-            color = colors.ink3,
-        )
-    }
-}
-
-@Composable
-private fun Divider() {
-    val colors = PomtomTheme.colors
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(28.dp)
-            .background(color = colors.ink3.copy(alpha = 0.30f)),
-    )
-}
-
-@Composable
-private fun CelebrateActions(
-    hasGoal: Boolean,
-    onClose: () -> Unit,
-    onSetNextGoal: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SecondaryButton(
-            label = "Close",
-            onClick = onClose,
-            modifier = Modifier.weight(1f),
-        )
-        PrimaryButton(
-            label = if (hasGoal) "Set next goal" else "Back to focus",
-            onClick = onSetNextGoal,
-            modifier = Modifier.weight(2f),
-        )
-    }
-}
-
-@Composable
-private fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = PomtomTheme.colors
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50)
-    Box(
-        modifier = modifier
-            .height(52.dp)
-            .clip(shape)
-            .background(
-                brush = Brush.linearGradient(listOf(colors.amber, colors.ember)),
-                shape = shape,
-            )
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = PomtomTheme.typography.bodyEmphasis.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-            color = colors.onAccent,
-        )
-    }
-}
-
-@Composable
-private fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = PomtomTheme.colors
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50)
-    Box(
-        modifier = modifier
-            .height(52.dp)
-            .clip(shape)
-            .background(color = colors.ink.copy(alpha = 0.08f), shape = shape)
-            .border(width = 1.dp, color = colors.ink3.copy(alpha = 0.30f), shape = shape)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = PomtomTheme.typography.bodyEmphasis.copy(fontSize = 13.sp),
-            color = colors.ink,
-        )
     }
 }

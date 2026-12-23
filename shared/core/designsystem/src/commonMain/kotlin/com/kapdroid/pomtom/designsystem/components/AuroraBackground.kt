@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import com.kapdroid.pomtom.designsystem.resources.Res
@@ -24,14 +25,30 @@ import org.jetbrains.compose.resources.ExperimentalResourceApi
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Strength of the glow. Text is drawn on it, so PaletteContrastTest checks every theme against this. */
+internal const val AURORA_ALPHA = 0.10f
+
 @Composable
 fun AuroraBackground(
     modifier: Modifier = Modifier,
+    focus: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = PomtomTheme.colors
-    val motion = PomtomTheme.motion
     val wallpaperPath = LocalWallpaperPath.current
+    val backdrop = if (focus) colors.focusBackdrop else colors.backdrop
+    // One call to content() for every look, so changing the theme keeps the screen's scroll position.
+    val plain = backdrop.isNotEmpty() && wallpaperPath == null
+    Box(modifier.fillMaxSize().background(if (plain) Brush.verticalGradient(backdrop) else SolidColor(colors.bg0))) {
+        if (!plain) Aurora(wallpaperPath)
+        content()
+    }
+}
+
+@Composable
+private fun Aurora(wallpaperPath: String?) {
+    val colors = PomtomTheme.colors
+    val motion = PomtomTheme.motion
     val transition = rememberInfiniteTransition(label = "aurora")
     val phase by transition.animateFloat(
         initialValue = 0f,
@@ -42,7 +59,7 @@ fun AuroraBackground(
         ),
         label = "aurora-phase",
     )
-    Box(modifier = modifier.fillMaxSize().background(colors.bg0)) {
+    Box(Modifier.fillMaxSize()) {
         if (wallpaperPath != null) {
             AsyncImage(
                 model = wallpaperPath.asWallpaperModel(),
@@ -54,7 +71,7 @@ fun AuroraBackground(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(colors.bg0.copy(alpha = if (colors.isDark) 0.45f else 0.55f)),
+                    .background(colors.bg0.copy(alpha = if (colors.isDark) 0.75f else 0.70f)),
             )
         }
         Canvas(Modifier.fillMaxSize()) {
@@ -77,7 +94,7 @@ fun AuroraBackground(
 
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(colors.amber.copy(alpha = 0.22f), Color.Transparent),
+                    colors = listOf(colors.amber.copy(alpha = AURORA_ALPHA), Color.Transparent),
                     center = c1,
                     radius = w * 0.55f,
                 ),
@@ -86,7 +103,7 @@ fun AuroraBackground(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(colors.ember.copy(alpha = 0.18f), Color.Transparent),
+                    colors = listOf(colors.ember.copy(alpha = AURORA_ALPHA), Color.Transparent),
                     center = c2,
                     radius = w * 0.60f,
                 ),
@@ -95,7 +112,7 @@ fun AuroraBackground(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(colors.violet.copy(alpha = 0.14f), Color.Transparent),
+                    colors = listOf(colors.violet.copy(alpha = AURORA_ALPHA), Color.Transparent),
                     center = c3,
                     radius = w * 0.50f,
                 ),
@@ -103,7 +120,6 @@ fun AuroraBackground(
                 center = c3,
             )
         }
-        content()
     }
 }
 
