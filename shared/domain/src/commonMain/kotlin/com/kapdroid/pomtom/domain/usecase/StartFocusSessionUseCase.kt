@@ -33,7 +33,7 @@ class StartFocusSessionUseCase(
             plannedMs = plannedMs,
             phase = phase,
             cycleIndex = cycleIndex,
-            strictMode = current.sessionConfig.strictMode,
+            strictMode = current.sessionConfig.strictMode && phase == SessionPhase.FOCUS,
             goalId = attachedGoalId,
             startedAtMs = started,
         )

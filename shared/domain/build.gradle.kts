@@ -36,7 +36,7 @@ kotlin {
 
 android {
     namespace = "com.kapdroid.pomtom.domain"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

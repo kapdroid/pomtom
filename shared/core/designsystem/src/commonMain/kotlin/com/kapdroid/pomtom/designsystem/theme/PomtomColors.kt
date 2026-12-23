@@ -23,6 +23,14 @@ data class PomtomColors(
     val violet: Color,
     val onAccent: Color,
     val isDark: Boolean,
+    /** Accent for text. Same as [amber] unless that is too light to read on this theme's background. */
+    val accentText: Color = amber,
+    /** Colours of the gradient behind whole screens, top to bottom. Empty draws the drifting glow instead. */
+    val backdrop: List<Color> = emptyList(),
+    /** Behind a running focus and its celebration. */
+    val focusBackdrop: List<Color> = backdrop,
+    /** Progress is a setting sun over hills instead of a ripening tomato. */
+    val sky: Boolean = false,
 )
 
 val LocalPomtomColors = staticCompositionLocalOf<PomtomColors> {

@@ -40,7 +40,7 @@ class StatsRepositoryImpl(
             val focusOnly = sessions.filter { it.phase == SessionPhase.FOCUS && it.status == SessionStatus.COMPLETED }
             val totalFocusedMs = focusOnly.sumOf { it.actualMs }
             val byDay = bucketByDay(focusOnly, from, today, rangeDays)
-            val streakDays = computeStreak(byDay, today)
+            val streakDays = computeStreak(today)
             val completed = goalQ.countCompleted().executeAsOne()
             val totalGoals = goalQ.countTotal().executeAsOne()
             val rate = if (totalGoals == 0L) 0f else completed.toFloat() / totalGoals.toFloat()
@@ -79,13 +79,12 @@ class StatsRepositoryImpl(
         }
     }
 
-    private fun computeStreak(byDay: List<DailyFocus>, today: LocalDate): Int {
-        var streak = 0
-        for (i in byDay.indices.reversed()) {
-            val entry = byDay[i]
-            if (entry.focusedMs > 0) streak++ else break
-            if (entry.date == today && entry.focusedMs == 0L) break
-        }
-        return streak
+    /** Consecutive days with a finished focus. Today only counts once it has one; it can't break the streak. */
+    private fun computeStreak(today: LocalDate): Int {
+        val zone = clock.timeZone()
+        val days = sessionQ.selectFocusStarts().executeAsList()
+            .mapTo(HashSet()) { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date }
+        val last = if (today in days) today else today.minus(DatePeriod(days = 1))
+        return generateSequence(last) { it.minus(DatePeriod(days = 1)) }.takeWhile { it in days }.count()
     }
 }

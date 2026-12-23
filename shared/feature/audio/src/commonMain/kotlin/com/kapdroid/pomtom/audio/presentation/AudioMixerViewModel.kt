@@ -1,11 +1,11 @@
 package com.kapdroid.pomtom.audio.presentation
 
+import com.kapdroid.pomtom.audio.focus.FocusAudioController
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kapdroid.pomtom.audio.AudioEngine
 import com.kapdroid.pomtom.audio.AudioSource
 import com.kapdroid.pomtom.audio.TrackState
-import com.kapdroid.pomtom.domain.entity.AudioCategory
 import com.kapdroid.pomtom.domain.entity.AudioSourceKind
 import com.kapdroid.pomtom.domain.entity.AudioTrack
 import com.kapdroid.pomtom.domain.repository.AudioLibraryRepository
@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -25,8 +24,8 @@ data class AudioMixerUiState(
     val tracks: List<TrackRow> = emptyList(),
     val errorMessage: String? = null,
     val isImporting: Boolean = false,
-    val previewingName: String? = null,
     val focusTrackName: String? = null,
+    val volume: Float = 0.6f,
 )
 
 data class TrackRow(
@@ -34,20 +33,16 @@ data class TrackRow(
     val state: TrackState,
     /** True if this row is the configured focus-session sound. */
     val isFocusAudio: Boolean = false,
-) {
-    val isActive: Boolean get() = state.isPlaying || state.volume > 0f && state.isLoaded
-}
+)
 
 sealed interface AudioMixerEvent {
     /** Preview a track (single-track invariant: pauses any other preview first). */
     data class ToggleTrack(val trackId: String) : AudioMixerEvent
-    data class SetVolume(val trackId: String, val gain: Float) : AudioMixerEvent
+    /** One volume for every sound. [save] is false while the slider is still being dragged. */
+    data class SetVolume(val gain: Float, val save: Boolean) : AudioMixerEvent
     data class DeleteCustom(val trackId: String) : AudioMixerEvent
-    /**
-     * Toggle this track as the focus-session sound. If it is already set, clears the
-     * setting (no auto-play). Otherwise replaces whatever was previously configured.
-     */
-    data class ToggleFocusAudio(val trackId: String) : AudioMixerEvent
+    /** The sound that plays with a focus. Null means silence. */
+    data class SelectFocusAudio(val trackId: String?) : AudioMixerEvent
     data object DismissError : AudioMixerEvent
 }
 
@@ -56,6 +51,7 @@ class AudioMixerViewModel(
     private val importCustomAudio: ImportCustomAudioUseCase,
     private val engine: AudioEngine,
     private val settingsRepository: SettingsRepository,
+    private val focusAudio: FocusAudioController,
 ) : ViewModel() {
 
     private val errorMessage = MutableStateFlow<String?>(null)
@@ -69,13 +65,17 @@ class AudioMixerViewModel(
      */
     private val previewIds = mutableSetOf<String>()
 
+    /** Something here silenced the running session's own sound, which must come back on leaving. */
+    private var focusSilenced = false
+
     val uiState: StateFlow<AudioMixerUiState> = combine(
         library.observeAll(),
         engine.state,
         errorMessage,
         importing,
-        settingsRepository.observe().map { it.focusAudioTrackId },
-    ) { tracks, engineState, error, isImporting, focusTrackId ->
+        settingsRepository.observe(),
+    ) { tracks, engineState, error, isImporting, settings ->
+        val focusTrackId = settings.focusAudioTrackId
         val rows = tracks
             .sortedBy(AudioTrack::displayName)
             .map { track ->
@@ -90,7 +90,7 @@ class AudioMixerViewModel(
             tracks = rows,
             errorMessage = error,
             isImporting = isImporting,
-            previewingName = rows.firstOrNull { it.state.isPlaying }?.track?.displayName,
+            volume = settings.masterVolume,
             focusTrackName = rows.firstOrNull { it.isFocusAudio }?.track?.displayName,
         )
     }.stateIn(
@@ -102,22 +102,22 @@ class AudioMixerViewModel(
     fun onEvent(event: AudioMixerEvent) {
         when (event) {
             is AudioMixerEvent.ToggleTrack -> toggleTrack(event.trackId)
-            is AudioMixerEvent.SetVolume -> setVolume(event.trackId, event.gain)
+            is AudioMixerEvent.SetVolume -> setVolume(event.gain, event.save)
             is AudioMixerEvent.DeleteCustom -> deleteCustom(event.trackId)
-            is AudioMixerEvent.ToggleFocusAudio -> toggleFocusAudio(event.trackId)
+            is AudioMixerEvent.SelectFocusAudio -> selectFocusAudio(event.trackId)
             AudioMixerEvent.DismissError -> errorMessage.value = null
         }
     }
 
-    private fun toggleFocusAudio(trackId: String) {
+    private fun selectFocusAudio(trackId: String?) {
         viewModelScope.launch {
-            val current = settingsRepository.current().focusAudioTrackId
-            val next = if (current == trackId) null else trackId
-            runCatching { settingsRepository.setFocusAudioTrackId(next) }
+            runCatching { settingsRepository.setFocusAudioTrackId(trackId) }
                 .onFailure {
                     Napier.w(it) { "Could not update focus audio selection" }
                     errorMessage.value = it.message ?: "Could not save selection"
                 }
+            // Listening to one sound and choosing another, or silence, ends the listening.
+            if (trackId !in previewIds) stopAllPreviews()
         }
     }
 
@@ -151,17 +151,14 @@ class AudioMixerViewModel(
             if (current.state.isPlaying) {
                 engine.pause(trackId)
                 previewIds.remove(trackId)
+                focusSilenced = true // it may have been the session's own sound
             } else {
-                // Single-track policy: only one ambient track may play at a time.
-                // Pause anything else still playing before starting the new one.
-                rows.forEach { other ->
-                    if (other.track.id != trackId && other.state.isPlaying) {
-                        engine.pause(other.track.id)
-                        previewIds.remove(other.track.id)
-                    }
-                }
-                engine.play(trackId)
+                engine.setVolume(trackId, settingsRepository.current().masterVolume)
+                // The engine plays one sound at a time, so this also silences the running session's.
+                previewIds.clear()
                 previewIds.add(trackId)
+                focusSilenced = true
+                engine.play(trackId)
             }
         }
     }
@@ -172,13 +169,15 @@ class AudioMixerViewModel(
      * touch the focus-session track armed by [FocusAudioController].
      */
     fun stopAllPreviews() {
-        if (previewIds.isEmpty()) return
-        previewIds.forEach { engine.pause(it) }
+        if (previewIds.isEmpty() && !focusSilenced) return
+        focusSilenced = false
+        focusAudio.restore(previewIds.toSet())
         previewIds.clear()
     }
 
-    private fun setVolume(trackId: String, gain: Float) {
-        engine.setVolume(trackId, gain)
+    private fun setVolume(gain: Float, save: Boolean) {
+        engine.state.value.keys.forEach { engine.setVolume(it, gain) }
+        if (save) viewModelScope.launch { settingsRepository.setMasterVolume(gain) }
     }
 
     private fun deleteCustom(trackId: String) {
@@ -196,13 +195,6 @@ class AudioMixerViewModel(
                     errorMessage.value = it.message
                 }
         }
-    }
-
-    companion object {
-        fun groupByCategory(rows: List<TrackRow>): Map<AudioCategory, List<TrackRow>> =
-            AudioCategory.entries.associateWith { category ->
-                rows.filter { it.track.category == category }
-            }.filterValues { it.isNotEmpty() }
     }
 }
 

@@ -1,24 +1,27 @@
 package com.kapdroid.pomtom.designsystem.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.kapdroid.pomtom.designsystem.resources.Res
+import com.kapdroid.pomtom.designsystem.resources.figtree
+import com.kapdroid.pomtom.designsystem.resources.gabarito
+import org.jetbrains.compose.resources.Font
 
 @Immutable
 data class PomtomTypography(
     val display: TextStyle,
-    val titleSerif: TextStyle,
+    val title: TextStyle,
     val titleSans: TextStyle,
     val body: TextStyle,
     val bodyEmphasis: TextStyle,
     val label: TextStyle,
     val caption: TextStyle,
-    val mono: TextStyle,
     val timer: TextStyle,
 )
 
@@ -26,72 +29,68 @@ val LocalPomtomTypography = staticCompositionLocalOf<PomtomTypography> {
     error("PomtomTypography not provided. Wrap your composable in PomtomTheme.")
 }
 
-internal fun defaultPomtomTypography(): PomtomTypography {
-    val sans = FontFamily.SansSerif
-    val serif = FontFamily.Serif
-    val mono = FontFamily.Monospace
+/** Gabarito is round and bold; Figtree is lighter, for text on the sky. Both are variable fonts. */
+@Composable
+internal fun pomtomTypography(sky: Boolean): PomtomTypography {
+    val file = if (sky) Res.font.figtree else Res.font.gabarito
+    val family = FontFamily(
+        Font(file, FontWeight.Medium),
+        Font(file, FontWeight.SemiBold),
+        Font(file, FontWeight.Bold),
+    )
     return PomtomTypography(
         display = TextStyle(
-            fontFamily = serif,
-            fontStyle = FontStyle.Italic,
-            fontWeight = FontWeight.Normal,
-            fontSize = 44.sp,
-            lineHeight = 50.sp,
-            letterSpacing = (-0.5).sp,
+            fontFamily = family,
+            fontWeight = FontWeight.Bold,
+            fontSize = 38.sp,
+            lineHeight = 42.sp,
+            letterSpacing = (-0.8).sp,
         ),
-        titleSerif = TextStyle(
-            fontFamily = serif,
-            fontStyle = FontStyle.Italic,
-            fontWeight = FontWeight.Normal,
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
+        title = TextStyle(
+            fontFamily = family,
+            fontWeight = FontWeight.Bold,
+            fontSize = 25.sp,
+            lineHeight = 30.sp,
             letterSpacing = (-0.3).sp,
         ),
         titleSans = TextStyle(
-            fontFamily = sans,
+            fontFamily = family,
             fontWeight = FontWeight.SemiBold,
             fontSize = 18.sp,
             lineHeight = 24.sp,
-            letterSpacing = (-0.1).sp,
         ),
         body = TextStyle(
-            fontFamily = sans,
-            fontWeight = FontWeight.Normal,
+            fontFamily = family,
+            fontWeight = FontWeight.Medium,
             fontSize = 15.sp,
             lineHeight = 22.sp,
         ),
         bodyEmphasis = TextStyle(
-            fontFamily = sans,
-            fontWeight = FontWeight.Medium,
-            fontSize = 15.sp,
+            fontFamily = family,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 16.sp,
             lineHeight = 22.sp,
         ),
         label = TextStyle(
-            fontFamily = sans,
+            fontFamily = family,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             lineHeight = 18.sp,
         ),
         caption = TextStyle(
-            fontFamily = sans,
+            fontFamily = family,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-            letterSpacing = 0.6.sp,
-        ),
-        mono = TextStyle(
-            fontFamily = mono,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            letterSpacing = 0.4.sp,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
         ),
         timer = TextStyle(
-            fontFamily = mono,
-            fontWeight = FontWeight.Medium,
-            fontSize = 56.sp,
-            lineHeight = 60.sp,
-            letterSpacing = (-1).sp,
+            fontFamily = family,
+            fontWeight = FontWeight.SemiBold,
+            // Equal-width digits, so the time doesn't wobble as it counts.
+            fontFeatureSettings = "tnum",
+            fontSize = 76.sp,
+            lineHeight = 80.sp,
+            letterSpacing = (-1.5).sp,
         ),
     )
 }
@@ -99,9 +98,9 @@ internal fun defaultPomtomTypography(): PomtomTypography {
 internal fun PomtomTypography.toMaterialTypography(): Typography = Typography(
     displayLarge = display,
     displayMedium = display.copy(fontSize = 40.sp, lineHeight = 46.sp),
-    displaySmall = titleSerif.copy(fontSize = 32.sp, lineHeight = 38.sp),
-    headlineLarge = titleSerif,
-    headlineMedium = titleSerif.copy(fontSize = 24.sp, lineHeight = 30.sp),
+    displaySmall = title.copy(fontSize = 32.sp, lineHeight = 38.sp),
+    headlineLarge = title,
+    headlineMedium = title.copy(fontSize = 24.sp, lineHeight = 30.sp),
     headlineSmall = titleSans.copy(fontSize = 20.sp, lineHeight = 26.sp),
     titleLarge = titleSans.copy(fontSize = 20.sp, lineHeight = 26.sp),
     titleMedium = titleSans,

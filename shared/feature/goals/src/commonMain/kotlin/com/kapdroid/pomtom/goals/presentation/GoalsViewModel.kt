@@ -25,8 +25,6 @@ data class GoalsUiState(
     val all: List<Goal> = emptyList(),
     val visible: List<Goal> = emptyList(),
     val filter: GoalsFilter = GoalsFilter.ALL,
-    val activeCount: Int = 0,
-    val totalSessions: Int = 0,
 )
 
 sealed interface GoalsUiEvent {
@@ -55,8 +53,6 @@ class GoalsViewModel(
                 all = goals,
                 visible = visible,
                 filter = currentFilter,
-                activeCount = goals.count { !it.isCompleted },
-                totalSessions = goals.sumOf { it.progress },
             )
         }.stateIn(
             scope = viewModelScope,

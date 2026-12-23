@@ -9,6 +9,6 @@ import androidx.compose.runtime.Composable
  * affordance remains the canonical way out, matching the lockdown contract.
  */
 @Composable
-actual fun BackInterceptor(enabled: Boolean) {
+actual fun BackInterceptor(enabled: Boolean, onBack: () -> Unit) {
     // no-op
 }

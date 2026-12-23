@@ -22,7 +22,6 @@ data class StatsUiState(
     val sessionCount: Int = 0,
     val streakDays: Int = 0,
     val goalsCompleted: Int = 0,
-    val goalCompletionRate: Float = 0f,
     val byDay: List<DailyFocus> = emptyList(),
     val recentSessions: List<RecentSessionItem> = emptyList(),
 )
@@ -58,7 +57,6 @@ class StatsViewModel(
             sessionCount = snapshot.sessionCount,
             streakDays = snapshot.streakDays,
             goalsCompleted = snapshot.goalsCompleted,
-            goalCompletionRate = snapshot.goalCompletionRate,
             byDay = snapshot.byDay,
             recentSessions = items,
         )

@@ -91,6 +91,10 @@ class GoalsRepositoryImpl(
         q.markCompleted(completed_at = atMs, id = goalId)
     }
 
+    override suspend fun keepOnlyNext(goalId: String) = withContext(dispatcher) {
+        q.keepOnlyNext(goalId)
+    }
+
     override suspend fun nextAttachable(): Goal? = withContext(dispatcher) {
         q.selectNextAttachable().executeAsOneOrNull()?.toDomain()
     }

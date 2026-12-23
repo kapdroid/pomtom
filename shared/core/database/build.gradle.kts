@@ -30,6 +30,12 @@ kotlin {
             implementation(libs.sqldelight.android.driver)
             implementation(libs.koin.android)
         }
+        androidUnitTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.kotlinx.datetime)
+            implementation(libs.sqldelight.sqlite.driver)
+        }
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)
         }
@@ -38,7 +44,7 @@ kotlin {
 
 android {
     namespace = "com.kapdroid.pomtom.database"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

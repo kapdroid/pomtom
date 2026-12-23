@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SundownPalette.bg0 -->
+    <color name="splash_background">#2B2C73</color>
+    <color name="splash_ink">#FFF9F4</color>
+</resources>

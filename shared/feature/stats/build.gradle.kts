@@ -43,12 +43,15 @@ kotlin {
             implementation(projects.shared.core.designsystem)
             implementation(projects.shared.core.database)
         }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
     }
 }
 
 android {
     namespace = "com.kapdroid.pomtom.stats"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -33,7 +33,7 @@ object PomtomTheme {
 @Composable
 fun PomtomTheme(
     colors: PomtomColors = DuskPalette,
-    typography: PomtomTypography = defaultPomtomTypography(),
+    typography: PomtomTypography = pomtomTypography(colors.sky),
     shapes: PomtomShapes = defaultPomtomShapes(),
     motion: PomtomMotion = PomtomMotion(),
     content: @Composable () -> Unit,

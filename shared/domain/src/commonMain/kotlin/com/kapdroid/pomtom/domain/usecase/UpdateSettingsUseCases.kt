@@ -30,7 +30,11 @@ class SelectWallpaperUseCase(private val settings: SettingsRepository) {
 }
 
 class CompleteOnboardingUseCase(private val settings: SettingsRepository) {
-    suspend operator fun invoke() = settings.setFirstRunComplete(true)
+    /** [soundId] null means the user chose silence. */
+    suspend operator fun invoke(soundId: String?) {
+        settings.setFocusAudioTrackId(soundId)
+        settings.setFirstRunComplete(true)
+    }
 }
 
 class SetCompanionUseCase(private val settings: SettingsRepository) {

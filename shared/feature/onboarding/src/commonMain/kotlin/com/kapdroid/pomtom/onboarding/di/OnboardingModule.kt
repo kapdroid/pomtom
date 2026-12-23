@@ -8,6 +8,7 @@ val onboardingModule = module {
     viewModel {
         OnboardingViewModel(
             completeOnboarding = get(),
+            audioLibrary = get(),
         )
     }
 }

@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.kapdroid.pomtom.platform.SessionAlarmReceiver
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 class MainActivity : ComponentActivity() {
@@ -16,5 +17,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent { App() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        SessionAlarmReceiver.onAppVisible(this, visible = true)
+    }
+
+    override fun onStop() {
+        SessionAlarmReceiver.onAppVisible(this, visible = false)
+        super.onStop()
     }
 }

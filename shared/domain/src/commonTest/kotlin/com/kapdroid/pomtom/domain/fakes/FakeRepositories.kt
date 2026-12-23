@@ -1,5 +1,6 @@
 package com.kapdroid.pomtom.domain.fakes
 
+import kotlinx.coroutines.delay
 import com.kapdroid.pomtom.domain.entity.AppSettings
 import com.kapdroid.pomtom.domain.entity.AppTheme
 import com.kapdroid.pomtom.domain.entity.CompanionType
@@ -53,13 +54,18 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings.Defaults) : Sett
 }
 
 class FakeGoalsRepository : GoalsRepository {
+    /** A real database answers from another thread; set this to give races room. */
+    var latencyMs = 0L
     private val state = MutableStateFlow<List<Goal>>(emptyList())
     private var idSeq = 0
 
     override fun observeAll(): Flow<List<Goal>> = state
     override fun observeActive(): Flow<List<Goal>> = state.map { list -> list.filter { it.completedAtMs == null } }
     override fun observeById(goalId: String): Flow<Goal?> = state.map { list -> list.firstOrNull { it.id == goalId } }
-    override suspend fun getById(goalId: String): Goal? = state.value.firstOrNull { it.id == goalId }
+    override suspend fun getById(goalId: String): Goal? {
+        if (latencyMs > 0) delay(latencyMs)
+        return state.value.firstOrNull { it.id == goalId }
+    }
     override suspend fun create(
         title: String,
         type: GoalType,
@@ -91,7 +97,12 @@ class FakeGoalsRepository : GoalsRepository {
     override suspend fun markCompleted(goalId: String, atMs: Long) {
         state.value = state.value.map { if (it.id == goalId) it.copy(completedAtMs = atMs, progress = it.target) else it }
     }
-    override suspend fun nextAttachable(): Goal? = state.value.firstOrNull {
+    override suspend fun keepOnlyNext(goalId: String) {
+        state.value = state.value.map {
+            if (it.id != goalId && it.attachMode == GoalAttachMode.NEXT_SESSION) it.copy(attachMode = GoalAttachMode.MANUAL) else it
+        }
+    }
+    override suspend fun nextAttachable(): Goal? = state.value.lastOrNull {
         it.completedAtMs == null && it.attachMode == GoalAttachMode.NEXT_SESSION
     }
     override suspend fun allAttachableForSession(): List<Goal> = state.value.filter {
@@ -100,6 +111,8 @@ class FakeGoalsRepository : GoalsRepository {
 }
 
 class FakeSessionRepository : SessionRepository {
+    /** See [FakeGoalsRepository.latencyMs]. */
+    var latencyMs = 0L
     val items = MutableStateFlow<List<FocusSession>>(emptyList())
     private var idSeq = 0
 
@@ -142,7 +155,7 @@ class FakeSessionRepository : SessionRepository {
         var result: FocusSession? = null
         items.value = items.value.map {
             if (it.id == sessionId) {
-                val updated = it.copy(status = SessionStatus.COMPLETED, endedAtMs = atMs, actualMs = actualMs)
+                val updated = if (it.isFinished) it else it.copy(status = SessionStatus.COMPLETED, endedAtMs = atMs, actualMs = actualMs)
                 result = updated
                 updated
             } else it
@@ -153,16 +166,20 @@ class FakeSessionRepository : SessionRepository {
         var result: FocusSession? = null
         items.value = items.value.map {
             if (it.id == sessionId) {
-                val updated = it.copy(status = SessionStatus.ABORTED, endedAtMs = atMs, actualMs = actualMs)
+                val updated = if (it.isFinished) it else it.copy(status = SessionStatus.ABORTED, endedAtMs = atMs, actualMs = actualMs)
                 result = updated
                 updated
             } else it
         }
         return result!!
     }
-    override suspend fun getById(sessionId: String): FocusSession? = items.value.firstOrNull { it.id == sessionId }
+    override suspend fun getById(sessionId: String): FocusSession? {
+        val found = items.value.firstOrNull { it.id == sessionId }
+        if (latencyMs > 0) delay(latencyMs)
+        return found
+    }
 
     private fun mutate(sessionId: String, transform: (FocusSession) -> FocusSession) {
-        items.value = items.value.map { if (it.id == sessionId) transform(it) else it }
+        items.value = items.value.map { if (it.id == sessionId && it.isActive) transform(it) else it }
     }
 }

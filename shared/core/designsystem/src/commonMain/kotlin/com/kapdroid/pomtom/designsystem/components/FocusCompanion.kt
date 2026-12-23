@@ -19,11 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kapdroid.pomtom.designsystem.resources.Res
 import com.kapdroid.pomtom.designsystem.theme.PomtomTheme
 import io.github.alexzhirkevich.compottie.Compottie
@@ -118,7 +115,7 @@ fun FocusCompanion(
  * center with modest side-padding.
  *
  * Pass `assetPath = null` to render an "off / none" tile (a long-dash glyph in the
- * same frame).
+ * same frame), or [content] to draw something other than a bundled animation.
  */
 @OptIn(ExperimentalResourceApi::class)
 @Composable
@@ -127,6 +124,7 @@ fun CompanionPreviewTile(
     widthDp: Dp = 88.dp,
     heightDp: Dp = 56.dp,
     modifier: Modifier = Modifier,
+    content: (@Composable () -> Unit)? = null,
 ) {
     val colors = PomtomTheme.colors
     val shape = RoundedCornerShape(14.dp)
@@ -142,14 +140,12 @@ fun CompanionPreviewTile(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (assetPath == null) {
+        if (content != null) {
+            content()
+        } else if (assetPath == null) {
             Text(
                 text = "—",
-                style = PomtomTheme.typography.titleSerif.copy(
-                    fontSize = 22.sp,
-                    fontStyle = FontStyle.Italic,
-                    fontWeight = FontWeight.Medium,
-                ),
+                style = PomtomTheme.typography.title,
                 color = colors.ink3,
             )
         } else {

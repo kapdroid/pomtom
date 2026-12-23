@@ -45,12 +45,20 @@ kotlin {
             implementation(projects.shared.core.audio)
             implementation(projects.shared.core.platform)
         }
+        commonTest {
+            // Reuse the domain module's repository fakes instead of keeping a second copy.
+            kotlin.srcDir(rootProject.file("shared/domain/src/commonTest/kotlin/com/kapdroid/pomtom/domain/fakes"))
+            dependencies {
+                implementation(libs.kotlin.test)
+                implementation(libs.kotlinx.coroutines.test)
+            }
+        }
     }
 }
 
 android {
     namespace = "com.kapdroid.pomtom.timer"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

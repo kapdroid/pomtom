@@ -30,13 +30,14 @@ kotlin {
             api(libs.media3.session)
             implementation(libs.androidx.core.ktx)
             implementation(libs.koin.android)
+            implementation(projects.shared.core.platform)
         }
     }
 }
 
 android {
     namespace = "com.kapdroid.pomtom.audio"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -113,7 +113,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) : SettingsRep
             wallpaperId = this[Keys.WALLPAPER],
             motion = this[Keys.MOTION]?.let { runCatching { MotionIntensity.valueOf(it) }.getOrNull() } ?: MotionIntensity.STANDARD,
             firstRunComplete = this[Keys.FIRST_RUN] ?: false,
-            masterVolume = this[Keys.MASTER_VOLUME] ?: 1f,
+            masterVolume = this[Keys.MASTER_VOLUME] ?: defaults.masterVolume,
             focusAudioTrackId = this[Keys.FOCUS_AUDIO_TRACK],
             companion = this[Keys.COMPANION]?.let { stored ->
                 runCatching { CompanionType.valueOf(stored) }.getOrNull()

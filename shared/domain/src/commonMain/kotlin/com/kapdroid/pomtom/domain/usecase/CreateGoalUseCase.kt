@@ -24,6 +24,7 @@ class CreateGoalUseCase(
         require(title.isNotBlank()) { "title is required" }
         require(target > 0) { "target must be > 0" }
         val goal = goals.create(title.trim(), type, target, attachMode, color, clock.nowMs())
+        if (attachMode == GoalAttachMode.NEXT_SESSION) goals.keepOnlyNext(goal.id)
         eventBus.emit(DomainEvent.GoalCreated(goal.id))
         return goal
     }

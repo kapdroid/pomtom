@@ -25,7 +25,7 @@ class CompleteFocusSessionUseCaseTest {
         val goals = FakeGoalsRepository().apply {
             create("Read", GoalType.SESSIONS, 3, GoalAttachMode.NEXT_SESSION, GoalColor.AMBER, clock.nowMs)
         }
-        val increment = IncrementGoalProgressUseCase(goals, bus, clock)
+        val increment = IncrementGoalProgressUseCase(goals, sessions, bus, clock)
         val start = StartFocusSessionUseCase(sessions, goals, settings, bus, clock)
         val complete = CompleteFocusSessionUseCase(sessions, increment, bus, clock)
 
@@ -46,7 +46,7 @@ class CompleteFocusSessionUseCaseTest {
         val goals = FakeGoalsRepository().apply {
             create("Read", GoalType.SESSIONS, 3, GoalAttachMode.NEXT_SESSION, GoalColor.AMBER, clock.nowMs)
         }
-        val increment = IncrementGoalProgressUseCase(goals, bus, clock)
+        val increment = IncrementGoalProgressUseCase(goals, sessions, bus, clock)
         val complete = CompleteFocusSessionUseCase(sessions, increment, bus, clock)
 
         val shortBreak = sessions.start(

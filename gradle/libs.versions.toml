@@ -1,7 +1,7 @@
 [versions]
 # Core toolchain
 kotlin = "2.1.20"
-agp = "8.7.3"
+agp = "8.9.1"
 gradle = "8.11.1"
 
 # Compose Multiplatform
@@ -74,6 +74,7 @@ androidx-datastore-preferences-core = { module = "androidx.datastore:datastore-p
 sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }
 sqldelight-coroutines = { module = "app.cash.sqldelight:coroutines-extensions", version.ref = "sqldelight" }
 sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
+sqldelight-sqlite-driver = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "sqldelight" }
 sqldelight-native-driver = { module = "app.cash.sqldelight:native-driver", version.ref = "sqldelight" }
 
 # Koin

@@ -26,7 +26,7 @@ val useCaseModule = module {
     factory { StartFocusSessionUseCase(get(), get(), get(), get(), get()) }
     factory { PauseFocusSessionUseCase(get(), get()) }
     factory { ResumeFocusSessionUseCase(get(), get()) }
-    factory { IncrementGoalProgressUseCase(get(), get(), get()) }
+    factory { IncrementGoalProgressUseCase(get(), get(), get(), get()) }
     factory { CompleteFocusSessionUseCase(get(), get(), get(), get()) }
     factory { AbortFocusSessionUseCase(get(), get(), get()) }
     factory { CreateGoalUseCase(get(), get(), get()) }

@@ -28,6 +28,7 @@ val audioFeatureModule = module {
             importCustomAudio = get(),
             engine = get(),
             settingsRepository = get(),
+            focusAudio = get(),
         )
     }
 }

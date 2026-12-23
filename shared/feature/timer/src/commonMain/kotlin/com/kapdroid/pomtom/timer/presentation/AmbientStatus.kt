@@ -21,9 +21,10 @@ data class AmbientStatus(
     val label: String,
     val isPlaying: Boolean,
     val hasChoice: Boolean = false,
+    val trackId: String? = null,
 ) {
     companion object {
-        val Idle = AmbientStatus(label = "Tap to choose a sound", isPlaying = false, hasChoice = false)
+        val Idle = AmbientStatus(label = "Silent", isPlaying = false, hasChoice = false)
     }
 }
 
@@ -40,12 +41,12 @@ internal fun observeAmbientStatus(
     val playing = states.values.firstOrNull { it.isPlaying }
     if (playing != null) {
         val name = tracks.firstOrNull { it.id == playing.trackId }?.displayName ?: "Playing"
-        return@combine AmbientStatus(label = name, isPlaying = true, hasChoice = true)
+        return@combine AmbientStatus(label = name, isPlaying = true, hasChoice = true, trackId = playing.trackId)
     }
     if (focusId != null) {
         val name = tracks.firstOrNull { it.id == focusId }?.displayName
         if (name != null) {
-            return@combine AmbientStatus(label = name, isPlaying = false, hasChoice = true)
+            return@combine AmbientStatus(label = name, isPlaying = false, hasChoice = true, trackId = focusId)
         }
         // Configured track has been deleted from the library — fall through to Idle.
     }

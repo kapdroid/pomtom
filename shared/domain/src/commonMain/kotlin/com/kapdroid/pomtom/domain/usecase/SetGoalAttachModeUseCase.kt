@@ -8,5 +8,6 @@ class SetGoalAttachModeUseCase(private val goals: GoalsRepository) {
         val current = goals.getById(goalId) ?: return
         if (current.attachMode == mode) return
         goals.update(current.copy(attachMode = mode))
+        if (mode == GoalAttachMode.NEXT_SESSION) goals.keepOnlyNext(goalId)
     }
 }

@@ -27,7 +27,7 @@ data class NewGoalUiState(
 
 sealed interface NewGoalUiEvent {
     data class TitleChanged(val value: String) : NewGoalUiEvent
-    data class TargetDelta(val delta: Int) : NewGoalUiEvent
+    data class StepTarget(val up: Boolean) : NewGoalUiEvent
     data class TypeSelected(val type: GoalType) : NewGoalUiEvent
     data class ColorSelected(val color: GoalColor) : NewGoalUiEvent
     data object ToggleAttachOnSave : NewGoalUiEvent
@@ -45,9 +45,7 @@ class NewGoalViewModel(
     fun onEvent(event: NewGoalUiEvent) {
         when (event) {
             is NewGoalUiEvent.TitleChanged -> _state.update { it.copy(title = event.value) }
-            is NewGoalUiEvent.TargetDelta -> _state.update {
-                it.copy(target = (it.target + event.delta).coerceAtLeast(1))
-            }
+            is NewGoalUiEvent.StepTarget -> _state.update { it.copy(target = nextTarget(it.target, event.up)) }
             is NewGoalUiEvent.TypeSelected -> _state.update { it.copy(type = event.type) }
             is NewGoalUiEvent.ColorSelected -> _state.update { it.copy(color = event.color) }
             NewGoalUiEvent.ToggleAttachOnSave -> _state.update { it.copy(attachOnSave = !it.attachOnSave) }
